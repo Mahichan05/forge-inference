@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FORGE — LLM Inference Engine (Showcase)</title>
+<style>body{font-family:Inter,system-ui,sans-serif;background:#0b0f17;color:#e8edf5;margin:0;padding:32px;max-width:960px;margin:auto}
+h1{font-size:40px;margin:0}.sub{color:#9fb0c3}.card{background:#141b28;border:1px solid #26334a;border-radius:16px;padding:20px;margin:20px 0}
+.bar{display:flex;align-items:center;gap:12px;margin:8px 0}.bar span{width:230px;color:#c7d2e0;font-size:14px}
+.fill{height:22px;border-radius:6px;background:linear-gradient(90deg,#f59e0b,#f97316)}.val{font-family:monospace}
+.badge{background:#f59e0b;color:#111;padding:2px 10px;border-radius:99px;font-weight:700;font-size:12px}
+a{color:#fbbf24}table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #26334a;text-align:left}</style></head>
+<body><span class="badge">SHOWCASE — recorded benchmark data, not live generation</span>
+<h1>🔥 FORGE</h1><p class="sub">LLM Inference Engine by Mahibalan P — hand-written decode loop measuring KV cache, quantization &amp; batching. Live demo: run locally from GitHub or open the Hugging Face Space (link in repo README).</p>
+
+<div class="card"><h2>Decode throughput (tok/s, CPU, distilgpt2)</h2><div id="chart"></div>
+<p class="sub">Measured 2027-01-01, greedy, 3 runs. Full int8 is fastest but perplexity collapses 17.9 → 239 (LM-head quantization) — reported honestly.</p></div>
+
+<div class="card"><h2>KV cache vs context length</h2>
+<table><tr><th>Prompt tokens</th><th>KV ON ms/token</th><th>KV OFF ms/token</th><th>Speedup</th></tr>
+<tr><td>16</td><td>86</td><td>198</td><td>2.3×</td></tr><tr><td>64</td><td>85</td><td>377</td><td>4.4×</td></tr>
+<tr><td>256</td><td>88</td><td>1088</td><td>12.4×</td></tr><tr><td>512</td><td>88</td><td>2072</td><td><b>23.5×</b></td></tr></table></div>
+
+<div class="card"><h2>Batching</h2><p>Aggregate throughput 11.5 → <b>79.0 tok/s</b> from batch 1 → 8, per-sequence latency nearly flat.</p></div>
+
+<div class="card"><h2>Architecture</h2><p>Prompt → tokenizer → <b>prefill</b> (build KV cache) → <b>decode loop</b> (one token/step, timestamped) → streaming UI with TTFT + tok/s. Precision switchable fp32/fp16/int8; batching explicit, not hidden.</p>
+<p>▶ Try it live: clone the GitHub repo and <code>python run.py</code>, or use the HF Space linked in the README. This page is static — no fake generation here.</p></div>
+<script>
+const data=[["fp32 · KV on",10.7],["fp32 · KV off",4.6],["fp16 · KV on",2.8],["int8 selective",21.3],["int8 full (quality ✗)",51.5]];
+const max=51.5;document.getElementById('chart').innerHTML=data.map(([n,v])=>
+`<div class="bar"><span>${n}</span><div class="fill" style="width:${v/max*55}%"></div><span class="val">${v} tok/s</span></div>`).join('');
+</script></body></html>
