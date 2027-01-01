@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FORGE — LLM Inference Engine</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">F</div>
+    <div>
+      <h1>FORGE</h1>
+      <p>LLM inference engine — KV cache · quantization · batching, measured</p>
+    </div>
+  </div>
+  <div class="chips" id="systemChips"><span class="chip">loading…</span></div>
+</header>
+
+<main>
+  <!-- ---------------------------------------------------------- playground -->
+  <section class="card" id="playground">
+    <div class="card-head">
+      <h2>Live generation playground</h2>
+      <span class="badge" id="engineBadge">engine: …</span>
+    </div>
+    <label class="field-label" for="prompt">Prompt</label>
+    <textarea id="prompt" rows="3">Artificial intelligence will change the world by</textarea>
+    <div class="controls">
+      <label>Max tokens <output id="maxTokensOut">64</output>
+        <input type="range" id="maxTokens" min="8" max="256" step="8" value="64">
+      </label>
+      <label>Temperature <output id="tempOut">0.70</output>
+        <input type="range" id="temperature" min="0" max="1.5" step="0.05" value="0.7">
+      </label>
+      <label>Top-p <output id="topPOut">0.95</output>
+        <input type="range" id="topP" min="0.1" max="1" step="0.05" value="0.95">
+      </label>
+      <label class="toggle">
+        <input type="checkbox" id="useCache" checked>
+        <span>KV cache</span>
+      </label>
+      <button id="generateBtn" class="primary">Generate ▸</button>
+    </div>
+
+    <div class="output-wrap">
+      <div class="output" id="output"><span class="placeholder">Generated tokens stream here, one event per token…</span></div>
+      <div class="meter">
+        <div class="meter-value"><span id="liveTps">0.0</span><small>tok/s live</small></div>
+        <canvas id="spark" width="520" height="90" aria-label="Per-token latency sparkline"></canvas>
+        <div class="meter-caption">per-token latency (ms) — first bar is prefill / TTFT</div>
+      </div>
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat"><span id="statTtft">—</span><label>TTFT (ms)</label></div>
+      <div class="stat"><span id="statTps">—</span><label>decode tok/s</label></div>
+      <div class="stat"><span id="statPerToken">—</span><label>mean ms / token</label></div>
+      <div class="stat"><span id="statTokens">—</span><label>tokens generated</label></div>
+      <div class="stat"><span id="statTotal">—</span><label>total (ms)</label></div>
+      <div class="stat"><span id="statCache">—</span><label>KV cache</label></div>
+    </div>
+    <p class="hint">Try it: run once with KV cache on, then off, with a long prompt pasted in.
+      The gap grows with context length — that is the whole point of the cache.</p>
+  </section>
+
+  <!-- ---------------------------------------------------------- benchmark -->
+  <section class="card" id="benchmark">
+    <div class="card-head">
+      <h2>Benchmark results</h2>
+      <div>
+        <button id="reloadBench" class="ghost">Reload saved results</button>
+        <button id="runBench" class="primary">Run quick benchmark</button>
+      </div>
+    </div>
+    <p class="hint" id="benchMeta">Loading results/benchmark.json…</p>
+
+    <div class="chart-grid">
+      <figure><figcaption>Decode throughput by configuration (tok/s, mean)</figcaption>
+        <canvas id="chartTps" height="240"></canvas></figure>
+      <figure><figcaption>Time to first token (ms, mean — lower is better)</figcaption>
+        <canvas id="chartTtft" height="240"></canvas></figure>
+      <figure><figcaption>Weight memory by precision (MB)</figcaption>
+        <canvas id="chartMem" height="240"></canvas></figure>
+      <figure><figcaption>Quality cost: perplexity by precision (lower is better)</figcaption>
+        <canvas id="chartPpl" height="240"></canvas></figure>
+      <figure><figcaption>Batching: aggregate vs per-sequence throughput (tok/s)</figcaption>
+        <canvas id="chartBatch" height="240"></canvas></figure>
+      <figure><figcaption>Context scaling: ms/token with vs without KV cache</figcaption>
+        <canvas id="chartCtx" height="240"></canvas></figure>
+    </div>
+
+    <h3>Configuration table (mean · p50 · p95 across runs)</h3>
+    <div class="table-wrap"><table id="configTable"></table></div>
+    <h3>Batching table</h3>
+    <div class="table-wrap"><table id="batchTable"></table></div>
+    <h3>Context-length scaling</h3>
+    <div class="table-wrap"><table id="ctxTable"></table></div>
+  </section>
+
+  <!-- ---------------------------------------------------------- how it works -->
+  <section class="card" id="how">
+    <h2>How FORGE works</h2>
+    <div class="how-grid">
+      <article><h3>Prefill vs decode</h3>
+        <p>Generating text has two phases. <strong>Prefill</strong> processes the whole prompt
+        once and decides how fast the first token appears (TTFT). <strong>Decode</strong> then
+        produces one token at a time; each step must read every weight, so decode is usually
+        memory-bandwidth bound, not compute bound.</p></article>
+      <article><h3>KV cache</h3>
+        <p>Attention needs keys and values for every previous token. Without a cache, each new
+        token recomputes them for the entire sequence — cost per token grows linearly with
+        context. The cache stores them (here: 36 KB per token in fp32) and trades memory for
+        a large, growing speed-up.</p></article>
+      <article><h3>Quantization</h3>
+        <p>fp16 halves weight bytes; int8 dynamic quantization quarters the transformer-block
+        weights and uses integer kernels. On CPU, fp16 is often <em>slower</em> than fp32
+        (no fast half-precision path), while int8 is faster and smaller — at a measurable
+        perplexity cost, especially if the vocabulary projection is quantized too.</p></article>
+      <article><h3>Batching</h3>
+        <p>Serving several sequences together reads the weights once for all of them, so
+        aggregate throughput climbs while each individual user waits longer per token.
+        FORGE measures both sides of that trade-off instead of quoting only the flattering one.</p></article>
+    </div>
+    <p class="hint">Honest scope: numbers on this page were measured on the machine named in the
+      benchmark header, with the model named there. They are not GPU numbers and not
+      comparable to production serving stacks (vLLM, TensorRT-LLM) without re-measuring.</p>
+  </section>
+</main>
+
+<footer>FORGE · built with PyTorch + FastAPI · greedy decoding for benchmarks, sampling in the playground</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

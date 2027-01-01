@@ -1,0 +1,18 @@
+# Render deployment note:
+# FORGE needs PyTorch + model weights in RAM. Render's free tier (512 MB)
+# is NOT enough — the process will OOM. Use a paid instance with >= 2 GB RAM,
+# or deploy with Docker on any small VPS. Vercel is not suitable for the
+# backend (serverless, no long-lived process / large dependencies); it can
+# only host a static copy of the frontend pointing at a backend elsewhere.
+services:
+  - type: web
+    name: forge-inference
+    runtime: docker
+    plan: standard
+    envVars:
+      - key: FORGE_HOST
+        value: 0.0.0.0
+      - key: FORGE_PORT
+        value: "8000"
+      - key: FORGE_PRECISION
+        value: int8

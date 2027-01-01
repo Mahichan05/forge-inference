@@ -1,0 +1,10 @@
+# FORGE runtime dependencies.
+# NOTE: install the CPU build of PyTorch first (see README) so pip does not
+# pull the multi-GB CUDA build on Windows:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.2
+transformers>=4.44
+fastapi>=0.110
+uvicorn>=0.29
+pydantic>=2.6
+psutil>=5.9

@@ -1,0 +1,11 @@
+services:
+  forge:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      FORGE_MODEL: distilgpt2
+      FORGE_PRECISION: fp32
+      FORGE_DEVICE: cpu
+      FORGE_HOST: 0.0.0.0
+      FORGE_PORT: "8000"

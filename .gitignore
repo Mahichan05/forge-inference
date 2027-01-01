@@ -1,0 +1,14 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+node_modules/
+.env
+# Model weights are downloaded from Hugging Face on first run — never commit them.
+models/
+*.safetensors
+*.bin
+*.gguf
+results/benchmark-quick.json
+.DS_Store
